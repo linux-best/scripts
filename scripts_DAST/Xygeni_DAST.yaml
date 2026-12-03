@@ -1,0 +1,22 @@
+stages:
+  - dast
+
+xygeni_dast:
+  stage: dast
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    STAGING_URL: "https://staging.your-app.com"
+  script:
+    - |
+      docker run --rm \
+        xygeni/xy-dast:latest \
+        --target $STAGING_URL \
+        --fail-on high \
+        || EXIT_CODE=$?
+      if [ "${EXIT_CODE:-0}" -ne 0 ]; then
+        echo "❌ Quality Gate ناموفق: آسیب‌پذیری‌های با خطر بالا شناسایی شد"
+        exit 1
+      fi
+      echo "✅ Quality Gate قبول شد"

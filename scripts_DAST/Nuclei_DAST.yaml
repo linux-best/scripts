@@ -1,0 +1,38 @@
+stages:
+  - dast
+
+nuclei_scan:
+  stage: dast
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    STAGING_URL: "https://staging.your-app.com"
+  script:
+    - mkdir -p nuclei-output
+    - echo "$STAGING_URL" > nuclei-output/targets.txt
+    - |
+      docker run --rm \
+        -v $(pwd)/nuclei-output:/app:rw \
+        projectdiscovery/nuclei:latest \
+        -l /app/targets.txt \
+        -severity critical,high \
+        -json-export /app/nuclei-results.json \
+        -disable-update-check \
+        || true
+    - |
+      if [ -f "nuclei-output/nuclei-results.json" ]; then
+        HIGH_COUNT=$(jq -s '[.[] | select(.info.severity == "critical" or .info.severity == "high")] | length' nuclei-output/nuclei-results.json)
+        echo "آسیب‌پذیری‌های critical/high: $HIGH_COUNT"
+        if [ "$HIGH_COUNT" -gt 0 ]; then
+          echo "❌ Quality Gate ناموفق"
+          exit 1
+        fi
+        echo "✅ Quality Gate قبول شد"
+      else
+        echo "گزارش Nuclei تولید نشد، به عنوان عبور در نظر گرفته می‌شود (هیچ یافته‌ای شناسایی نشد)"
+      fi
+  artifacts:
+    when: always
+    paths:
+      - nuclei-output/

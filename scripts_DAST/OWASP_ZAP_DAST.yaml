@@ -1,0 +1,39 @@
+stages:
+  - dast
+
+zap_full_scan:
+  stage: dast
+  image: docker:latest
+  services:
+    - docker:dind
+  variables:
+    ZAP_IMAGE: "zaproxy/zap-stable:latest"
+    STAGING_URL: "https://staging.your-app.com"
+    REPORTS_DIR: "security-reports"
+  script:
+    - mkdir -p $REPORTS_DIR
+    - |
+      docker run --rm \
+        -v $(pwd)/$REPORTS_DIR:/zap/wrk/:rw \
+        $ZAP_IMAGE \
+        zap-full-scan.py \
+        -t $STAGING_URL \
+        -J /zap/wrk/full-scan-report.json \
+        || true
+    - |
+      if [ -f "$REPORTS_DIR/full-scan-report.json" ]; then
+        HIGH_COUNT=$(jq '[.site[].alerts[] | select(.risk == "High")] | length' $REPORTS_DIR/full-scan-report.json)
+        echo "آسیب‌پذیری‌های با خطر بالا: $HIGH_COUNT"
+        if [ "$HIGH_COUNT" -gt 0 ]; then
+          echo "❌ Quality Gate ناموفق: $HIGH_COUNT آسیب‌پذیری با خطر بالا شناسایی شد"
+          exit 1
+        fi
+        echo "✅ Quality Gate قبول شد"
+      else
+        echo "⚠️ فایل گزارش تولید نشد"
+        exit 1
+      fi
+  artifacts:
+    when: always
+    paths:
+      - $REPORTS_DIR/
